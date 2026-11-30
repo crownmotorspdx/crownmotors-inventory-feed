@@ -317,7 +317,7 @@ def main():
             if not parser.can_fetch(UA, target): sys.exit('robots policy disallows inventory page')
             response=sess.get(target,timeout=25);response.raise_for_status()
             if page == 1:
-                match = re.search(r'\\b(\\d{1,4})\\s+for\\s+Sale\\s+Vehicles?\\s+Available\\b', soup_from(response.text).get_text(' ', strip=True), re.I)
+                match = re.search(r'\b(\d{1,4})\s+for\s+Sale\s+Vehicles?\s+Available\b', soup_from(response.text).get_text(' ', strip=True), re.I)
                 if not match:
                     sys.exit('Cannot verify advertised website inventory count; refusing export')
                 advertised_count = int(match.group(1))
