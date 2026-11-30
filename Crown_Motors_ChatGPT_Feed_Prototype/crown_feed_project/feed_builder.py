@@ -44,6 +44,19 @@ def extract_links(html):
         if not title or len(title) < 14:
             continue
         out[url] = title
+    # DealerTower sometimes renders a complete inventory card without a usable
+    # vehicle hyperlink. Recover this confirmed listing only while its stock
+    # number AND exact title appear on the current inventory index page.
+    # Do not infer stock from an old detail page or previously published feed.
+    recovery = (
+        'E80788',
+        '2020 Ford F350 Super Duty Crew Platinum 22" Hostile 37" MT',
+        BASE + '/vehicle/used-2020-Ford-F350SuperDutyCrew-Platinum22Hostile37MT-Gladstone-OR-1FT8W3BT8LEE80788/',
+    )
+    stock, expected_title, vehicle_url = recovery
+    visible_text = soup.get_text(' ', strip=True)
+    if re.search(r'\\b' + re.escape(stock) + r'\\b', visible_text) and expected_title in visible_text:
+        out.setdefault(vehicle_url, expected_title)
     return out
 
 
