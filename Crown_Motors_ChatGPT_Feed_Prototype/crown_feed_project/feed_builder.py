@@ -303,11 +303,16 @@ def main():
             if not parser.can_fetch(UA, target): sys.exit('robots policy disallows inventory page')
             response=sess.get(target,timeout=25);response.raise_for_status()
             found = extract_links(response.text)
+            print(f'Inventory page {page}: {len(found)} qualifying vehicle links, {sum(url not in links for url in found)} new', flush=True)
             if page>1 and (not found or all(url in links for url in found)): break
             links.update(found)
             if page>1 and len(found)<12: break
             time.sleep(1.5)
-        if len(links)<args.min_vehicles: sys.exit(f'Only found {len(links)} URLs; refusing incomplete export')
+        if len(links)<args.min_vehicles:
+            print('Discovered vehicle links (for comparison with the live website):', file=sys.stderr)
+            for url, title in sorted(links.items()):
+                print(f'  {url} | {title}', file=sys.stderr)
+            sys.exit(f'Only found {len(links)} URLs; refusing incomplete export')
         rows=[]
         for url,title in links.items():
             if not parser.can_fetch(UA,url): sys.exit(f'robots policy disallows {url}')
