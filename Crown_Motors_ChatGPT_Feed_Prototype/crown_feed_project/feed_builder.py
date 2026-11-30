@@ -291,7 +291,7 @@ def validate(rows, expected_min=1):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--output', default='output/crown_inventory.jsonl.gz')
-    ap.add_argument('--min-vehicles', type=int, default=18)
+    ap.add_argument('--min-vehicles', type=int, default=5)
     ap.add_argument('--offline-fixture', help='Test with saved HTML for one detail page; no network')
     args = ap.parse_args()
     if args.offline_fixture:
@@ -311,16 +311,25 @@ def main():
         if not parser.can_fetch(UA, INDEX):
             sys.exit('Automated inventory fetch not permitted')
         links = {}
+        advertised_count = None
         for page in (1,2,3,4,5):
             target = INDEX if page==1 else INDEX+'&page='+str(page)
             if not parser.can_fetch(UA, target): sys.exit('robots policy disallows inventory page')
             response=sess.get(target,timeout=25);response.raise_for_status()
+            if page == 1:
+                match = re.search(r'\\b(\\d{1,4})\\s+for\\s+Sale\\s+Vehicles?\\s+Available\\b', soup_from(response.text).get_text(' ', strip=True), re.I)
+                if not match:
+                    sys.exit('Cannot verify advertised website inventory count; refusing export')
+                advertised_count = int(match.group(1))
+                print(f'Website advertises {advertised_count} vehicles', flush=True)
             found = extract_links(response.text)
             print(f'Inventory page {page}: {len(found)} qualifying vehicle links, {sum(url not in links for url in found)} new', flush=True)
             if page>1 and (not found or all(url in links for url in found)): break
             links.update(found)
-            if page>1 and len(found)<12: break
             time.sleep(1.5)
+        if advertised_count is not None and len(links) != advertised_count:
+            print(f'Website advertises {advertised_count} vehicles but found {len(links)} vehicle links', file=sys.stderr)
+            sys.exit('Inventory discovery count mismatch; refusing incomplete export')
         if len(links)<args.min_vehicles:
             print('Discovered vehicle links (for comparison with the live website):', file=sys.stderr)
             for url, title in sorted(links.items()):
