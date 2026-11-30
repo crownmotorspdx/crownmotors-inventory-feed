@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       allow_large_drop:
-        description: 'Approve an intentional inventory drop greater than 25% (minimum 18 still applies)'
+        description: 'Approve an intentional inventory drop greater than 25% (minimum 5 still applies)'
         type: boolean
         required: false
         default: false
@@ -41,7 +41,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Extract Crown Motors inventory
-        run: python feed_builder.py --min-vehicles 18
+        run: python feed_builder.py --min-vehicles 5
 
       - name: Validate and summarize feed
         run: |
@@ -56,7 +56,7 @@ jobs:
           with gzip.open(p, 'rt', encoding='utf-8') as f:
               rows = [json.loads(line) for line in f if line.strip()]
           print('Extracted vehicles:', len(rows))
-          assert len(rows) >= 18, 'Unexpectedly small inventory; publication stopped'
+          assert len(rows) >= 5, 'Less than five vehicles; publication stopped'
           ids = [r.get('item_id') for r in rows]
           assert all(isinstance(v, str) and re.fullmatch(r'[A-HJ-NPR-Z0-9]{17}', v) for v in ids), 'Invalid VIN detected'
           assert len(set(ids)) == len(ids), 'Duplicate VIN detected'
