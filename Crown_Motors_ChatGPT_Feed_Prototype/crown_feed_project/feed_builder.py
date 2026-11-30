@@ -55,7 +55,7 @@ def extract_links(html):
     )
     stock, expected_title, vehicle_url = recovery
     visible_text = soup.get_text(' ', strip=True)
-    if re.search(r'\\b' + re.escape(stock) + r'\\b', visible_text) and expected_title in visible_text:
+    if re.search(r'\b' + re.escape(stock) + r'\b', visible_text) and expected_title in visible_text:
         out.setdefault(vehicle_url, expected_title)
     return out
 
