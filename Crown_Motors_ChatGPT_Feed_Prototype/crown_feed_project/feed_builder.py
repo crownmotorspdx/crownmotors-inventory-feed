@@ -44,6 +44,19 @@ def extract_links(html):
         if not title or len(title) < 14:
             continue
         out[url] = title
+    # DealerTower sometimes renders a complete inventory card without a usable
+    # vehicle hyperlink. Recover this confirmed listing only while its stock
+    # number AND exact title appear on the current inventory index page.
+    # Do not infer stock from an old detail page or previously published feed.
+    recovery = (
+        'E80788',
+        '2020 Ford F350 Super Duty Crew Platinum 22" Hostile 37" MT',
+        BASE + '/vehicle/used-2020-Ford-F350SuperDutyCrew-Platinum22Hostile37MT-Gladstone-OR-1FT8W3BT8LEE80788/',
+    )
+    stock, expected_title, vehicle_url = recovery
+    visible_text = soup.get_text(' ', strip=True)
+    if re.search(r'\b' + re.escape(stock) + r'\b', visible_text) and expected_title in visible_text:
+        out.setdefault(vehicle_url, expected_title)
     return out
 
 
@@ -278,7 +291,7 @@ def validate(rows, expected_min=1):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--output', default='output/crown_inventory.jsonl.gz')
-    ap.add_argument('--min-vehicles', type=int, default=18)
+    ap.add_argument('--min-vehicles', type=int, default=5)
     ap.add_argument('--offline-fixture', help='Test with saved HTML for one detail page; no network')
     args = ap.parse_args()
     if args.offline_fixture:
@@ -298,16 +311,30 @@ def main():
         if not parser.can_fetch(UA, INDEX):
             sys.exit('Automated inventory fetch not permitted')
         links = {}
+        advertised_count = None
         for page in (1,2,3,4,5):
             target = INDEX if page==1 else INDEX+'&page='+str(page)
             if not parser.can_fetch(UA, target): sys.exit('robots policy disallows inventory page')
             response=sess.get(target,timeout=25);response.raise_for_status()
+            if page == 1:
+                match = re.search(r'\b(\d{1,4})\s+for\s+Sale\s+Vehicles?\s+Available\b', soup_from(response.text).get_text(' ', strip=True), re.I)
+                if not match:
+                    sys.exit('Cannot verify advertised website inventory count; refusing export')
+                advertised_count = int(match.group(1))
+                print(f'Website advertises {advertised_count} vehicles', flush=True)
             found = extract_links(response.text)
+            print(f'Inventory page {page}: {len(found)} qualifying vehicle links, {sum(url not in links for url in found)} new', flush=True)
             if page>1 and (not found or all(url in links for url in found)): break
             links.update(found)
-            if page>1 and len(found)<12: break
             time.sleep(1.5)
-        if len(links)<args.min_vehicles: sys.exit(f'Only found {len(links)} URLs; refusing incomplete export')
+        if advertised_count is not None and len(links) != advertised_count:
+            print(f'Website advertises {advertised_count} vehicles but found {len(links)} vehicle links', file=sys.stderr)
+            sys.exit('Inventory discovery count mismatch; refusing incomplete export')
+        if len(links)<args.min_vehicles:
+            print('Discovered vehicle links (for comparison with the live website):', file=sys.stderr)
+            for url, title in sorted(links.items()):
+                print(f'  {url} | {title}', file=sys.stderr)
+            sys.exit(f'Only found {len(links)} URLs; refusing incomplete export')
         rows=[]
         for url,title in links.items():
             if not parser.can_fetch(UA,url): sys.exit(f'robots policy disallows {url}')

@@ -5,6 +5,13 @@ class FeedTests(unittest.TestCase):
  def test_links(self):
   html='<a href="/vehicle/used-2027-Ford-F450-1FT8W4DM1VEC05424/">2027 Ford F450 Platinum</a>'
   self.assertEqual(len(extract_links(html)),1)
+ def test_recover_2020_f350_only_when_listing_visible(self):
+  url='https://www.crownmotorspdx.com/vehicle/used-2020-Ford-F350SuperDutyCrew-Platinum22Hostile37MT-Gladstone-OR-1FT8W3BT8LEE80788/'
+  name='2020 Ford F350 Super Duty Crew Platinum 22" Hostile 37" MT'
+  html='<div>USED|E80788</div><h2>'+name+'</h2>'
+  self.assertIn(url, extract_links(html))
+  self.assertNotIn(url, extract_links('<h2>'+name+'</h2>'))
+  self.assertNotIn(url, extract_links('<div>USED|E80788</div>'))
  def test_detail(self):
   html='''<html><head><meta property="og:image" content="https://imagesdl.dealercenter.net/1024/768/202605-3b6b3c8e4fb24038a64ee449c9bb54e4/202611-0e9a0eca01d0422e84bc0fe8052f609e.jpg"><meta name="description" content="Crown Signature Reserve truck"></head><body><h1>2027 Ford F450 Platinum</h1><p>Sale price $122,900</p><div>VIN 1FT8W4DM1VEC05424</div></body></html>'''
   row=parse_detail(html,'https://www.crownmotorspdx.com/vehicle/used-2027-Ford-F450-1FT8W4DM1VEC05424/')
