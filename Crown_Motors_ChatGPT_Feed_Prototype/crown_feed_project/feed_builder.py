@@ -254,7 +254,7 @@ def parse_detail(html, url, title_hint=''):
         match = re.search(r'Basic information[\s\S]{0,600}?\bMileage\s*\n\s*([0-9,]+\s*miles)', body, re.I)
         if match: mileage = match.group(1)
     if mileage: description = (f'Odometer: {mileage}. ' + description)[:5000]
-    brand_match = re.match(r'^20\d\d\s+(Ford|GMC|Cadillac|Ram|Chevrolet|Toyota|Dodge|Jeep|Lincoln|Mercedes-Benz|BMW|Porsche)\b', title, re.I)
+    brand_match = re.match(r'^20\d\d\s+(Ford|GMC|Cadillac|Ram|Chevrolet|Toyota|Dodge|Jeep|Lincoln|Mercedes-Benz|BMW|Porsche|Hummer)\b', title, re.I)
     brand = brand_match.group(1) if brand_match else None
     # We cannot infer in-stock status from 'Confirm availability'.
     record = {

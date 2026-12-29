@@ -17,6 +17,14 @@ class FeedTests(unittest.TestCase):
   row=parse_detail(html,'https://www.crownmotorspdx.com/vehicle/used-2027-Ford-F450-1FT8W4DM1VEC05424/')
   self.assertFalse(validate([row]));self.assertEqual(row['availability'],'unknown')
   self.assertEqual(row['price'],'122900.00 USD')
+ def test_hummer_detail(self):
+  html='''<html><head><meta property="og:image" content="https://imagesdl.dealercenter.net/1024/768/hummer-truck-fixture.jpg"><meta name="description" content="2005 Hummer H2 SUT"></head><body><h1>2005 HUMMER H2 SUT</h1><p>Sale price $22,900</p><div>VIN 5GRGN22U15H109182</div></body></html>'''
+  row=parse_detail(html,'https://www.crownmotorspdx.com/vehicle/used-2005-HUMMER-H2-SUT-Gladstone-OR-5GRGN22U15H109182/')
+  self.assertEqual(row['brand'].lower(),'hummer')
+  self.assertEqual(row['item_id'],'5GRGN22U15H109182')
+  self.assertEqual(row['price'],'22900.00 USD')
+  self.assertEqual(row['target_countries'],['US'])
+  self.assertFalse(validate([row]))
  def test_no_picture_fails(self):
   html='<h1>2027 Ford F450</h1><p>Sale price $122,900</p>'
   row=parse_detail(html,'https://www.crownmotorspdx.com/vehicle/used-2027-Ford-F450-1FT8W4DM1VEC05424/')
