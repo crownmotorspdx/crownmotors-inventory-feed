@@ -201,6 +201,83 @@ def valid_vin(value):
     return bool(VIN_RE.fullmatch(value) and sum(c.isdigit() for c in value) >= 4)
 
 
+# The site publishes the make on its VIN-specific Vehicle structured data.
+# The title-only fallback is for older listing pages without that metadata.
+# New makes do not require a code change when VIN and title corroborate the make.
+TITLE_MAKES = (
+    'Alfa Romeo', 'Aston Martin', 'Land Rover', 'Mercedes-Benz', 'Mercedes Benz',
+    'Rolls-Royce', 'Rolls Royce', 'AM General', 'Acura', 'Audi', 'Bentley',
+    'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chrysler', 'Dodge', 'Ferrari',
+    'Fiat', 'Ford', 'Genesis', 'GMC', 'Honda', 'Hummer', 'Hyundai', 'Infiniti',
+    'Isuzu', 'Jaguar', 'Jeep', 'Kia', 'Lamborghini', 'Lexus', 'Lincoln',
+    'Lotus', 'Lucid', 'Maserati', 'Mazda', 'McLaren', 'Mini', 'Mitsubishi',
+    'Nissan', 'Polestar', 'Pontiac', 'Porsche', 'Ram', 'Rivian', 'Saab',
+    'Saturn', 'Scion', 'Subaru', 'Suzuki', 'Tesla', 'Toyota', 'Volkswagen', 'Volvo',
+)
+TITLE_MAKE_RE = re.compile(
+    r'^(?:19|20)\d{2}\s+(' + '|'.join(re.escape(x) for x in
+                                     sorted(TITLE_MAKES, key=len, reverse=True)) + r')(?=\s|$)',
+    re.I,
+)
+
+
+def make_name(value):
+    if isinstance(value, dict):
+        value = value.get('name')
+    if not isinstance(value, str):
+        return None
+    value = ' '.join(value.split())
+    # Reject URLs, decorative text, labels containing punctuation or other
+    # malformed values rather than blindly exporting arbitrary JSON-LD strings.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .&'-]{0,48}", value):
+        return None
+    return value
+
+
+def make_key(value):
+    return re.sub(r'[^a-z0-9]', '', value.lower())
+
+
+def title_make_prefix(title, make):
+    # Allow hyphen/space variants, but require a complete make immediately
+    # after the model year, not a word anywhere in the description.
+    name_pattern = r'[\s-]+'.join(re.escape(x) for x in re.split(r'[\s-]+', make))
+    m = re.match(r'^(?:19|20)\d{2}\s+(' + name_pattern + r')(?=\s|$)', title, re.I)
+    return m.group(1) if m else None
+
+
+def identify_brand(soup, title, vin):
+    if not valid_vin(vin):
+        return None
+    structured = []
+    for obj in get_jsonld(soup):
+        types = obj.get('@type', [])
+        if isinstance(types, str):
+            types = [types]
+        if not isinstance(types, list) or not any(
+            t in ('Vehicle', 'Car', 'Truck', 'Motorcycle') for t in types
+        ):
+            continue
+        obj_vin = str(obj.get('vehicleIdentificationNumber') or obj.get('vin') or '').upper()
+        if obj_vin != vin:
+            continue
+        for field in ('manufacturer', 'brand', 'make'):
+            if field in obj:
+                make = make_name(obj[field])
+                if not make:
+                    return None
+                structured.append(make)
+    if structured:
+        if len({make_key(x) for x in structured}) != 1:
+            return None
+        # A mismatch is a data-quality failure, not permission to guess.
+        return title_make_prefix(title, structured[0])
+    # Legacy fixture/pages without VIN-specific make information: use an
+    # explicit recognized make, never guess the first word of a title.
+    match = TITLE_MAKE_RE.match(title)
+    return match.group(1) if match else None
+
+
 def parse_detail(html, url, title_hint=''):
     soup = soup_from(html)
     body = soup.get_text('\n', strip=True)
@@ -254,8 +331,7 @@ def parse_detail(html, url, title_hint=''):
         match = re.search(r'Basic information[\s\S]{0,600}?\bMileage\s*\n\s*([0-9,]+\s*miles)', body, re.I)
         if match: mileage = match.group(1)
     if mileage: description = (f'Odometer: {mileage}. ' + description)[:5000]
-    brand_match = re.match(r'^20\d\d\s+(Ford|GMC|Cadillac|Ram|Chevrolet|Toyota|Dodge|Jeep|Lincoln|Mercedes-Benz|BMW|Porsche|Hummer)\b', title, re.I)
-    brand = brand_match.group(1) if brand_match else None
+    brand = identify_brand(soup, title, vin)
     # We cannot infer in-stock status from 'Confirm availability'.
     record = {
         'item_id': vin, 'title': title[:150] if title else None,
@@ -274,7 +350,9 @@ def validate(rows, expected_min=1):
     seen = set()
     for i, row in enumerate(rows, 1):
         for field in required:
-            if not row.get(field): errors.append(f'Row {i}: missing {field}')
+            if not row.get(field):
+                context = f' ({row.get("item_id") or row.get("url") or "unknown VIN"})' if field == 'brand' else ''
+                errors.append(f'Row {i}: missing {field}{context}')
         if row.get('item_id') and not valid_vin(row['item_id']): errors.append(f'Row {i}: invalid VIN {row["item_id"]}')
         if row.get('item_id') in seen: errors.append(f'Row {i}: duplicate VIN {row.get("item_id")}')
         seen.add(row.get('item_id'))

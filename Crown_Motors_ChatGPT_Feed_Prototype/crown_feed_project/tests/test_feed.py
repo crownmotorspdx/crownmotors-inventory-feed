@@ -63,4 +63,54 @@ class FeedTests(unittest.TestCase):
   from feed_builder import soup_from, direct_image
   self.assertEqual(direct_image(soup_from(html),vin='1GYS9GKL2TR310580'),original)
 
+ def test_lexus_actual_title_and_structured_make(self):
+  import json
+  vin='JTHGZ1B23M5045045'
+  title='2021 Lexus Is IS 350 F SPORT'
+  obj={'@type':'Vehicle','vehicleIdentificationNumber':vin,'manufacturer':{'@type':'Organization','name':'Lexus'}}
+  html=f'<script type="application/ld+json">{json.dumps(obj)}</script><h1>{title}</h1><p>Sale price $36,900</p><meta name="description" content="Lexus F SPORT"><meta property="og:image" content="https://imagesdl.dealercenter.net/1024/768/lexus.jpg">'
+  row=parse_detail(html,f'https://www.crownmotorspdx.com/vehicle/used-2021-Lexus-Is-{vin}/')
+  self.assertEqual(row['brand'],'Lexus')
+  self.assertEqual(row['item_id'],vin)
+  self.assertEqual(row['price'],'36900.00 USD')
+  self.assertFalse(validate([row]))
+
+ def test_future_make_from_vin_matched_vehicle_schema(self):
+  import json
+  from feed_builder import identify_brand, soup_from
+  vin='JTHGZ1B23M5045045'
+  obj={'@type':['Product','Vehicle'],'vehicleIdentificationNumber':vin,'manufacturer':{'name':'Example Motors'}}
+  soup=soup_from(f'<script type="application/ld+json">{json.dumps(obj)}</script>')
+  self.assertEqual(identify_brand(soup,'2026 Example Motors Model X',vin),'Example Motors')
+  self.assertIsNone(identify_brand(soup,'2026 Example Motorsports Model X',vin))
+  self.assertIsNone(identify_brand(soup,'2026 Lexus IS 350',vin))
+  self.assertIsNone(identify_brand(soup,'2026 Example Motors Model X','5GRGN22U15H109182'))
+
+ def test_conflicting_vin_matched_metadata_is_rejected(self):
+  import json
+  from feed_builder import identify_brand, soup_from
+  vin='JTHGZ1B23M5045045'
+  obj={'@type':'Vehicle','vehicleIdentificationNumber':vin,'manufacturer':{'name':'Lexus'},'brand':{'name':'Toyota'}}
+  self.assertIsNone(identify_brand(soup_from(f'<script type="application/ld+json">{json.dumps(obj)}</script>'),'2021 Lexus IS',vin))
+
+ def test_title_fallback_recognizes_legacy_and_multiword_makes(self):
+  from feed_builder import identify_brand, soup_from
+  vin='JTHGZ1B23M5045045'
+  soup=soup_from('')
+  for title, make in [('2021 Lexus IS 350','Lexus'),('1998 Land Rover Discovery','Land Rover'),('2026 Mercedes-Benz G-Class','Mercedes-Benz'),('2005 HUMMER H2','HUMMER'),('2026 GMC Sierra','GMC')]:
+   with self.subTest(title=title):
+    self.assertEqual(identify_brand(soup,title,vin),make)
+  self.assertIsNone(identify_brand(soup,'2026 Unknown Vehicle',vin))
+  self.assertIsNone(identify_brand(soup,'2026 Fordham Car',vin))
+  self.assertIsNone(identify_brand(soup,'2021 Lexus IS',None))
+
+ def test_unrelated_dealer_schema_not_used_as_make(self):
+  import json
+  from feed_builder import identify_brand, soup_from
+  vin='JTHGZ1B23M5045045'
+  obj={'@type':'AutoDealer','vehicleIdentificationNumber':vin,'manufacturer':{'name':'Example Motors'}}
+  soup=soup_from(f'<script type="application/ld+json">{json.dumps(obj)}</script>')
+  self.assertIsNone(identify_brand(soup,'2026 Example Motors Model X',vin))
+  self.assertEqual(identify_brand(soup,'2021 Lexus IS',vin),'Lexus')
+
 if __name__=='__main__':unittest.main()

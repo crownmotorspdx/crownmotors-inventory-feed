@@ -8,6 +8,13 @@ on:
         type: boolean
         required: false
         default: false
+  push:
+    branches: [main]
+    paths:
+      - 'Crown_Motors_ChatGPT_Feed_Prototype/crown_feed_project/feed_builder.py'
+      - 'Crown_Motors_ChatGPT_Feed_Prototype/crown_feed_project/tests/**'
+      - 'Crown_Motors_ChatGPT_Feed_Prototype/crown_feed_project/requirements.txt'
+      - '.github/workflows/draft-feed-check.yml'
   schedule:
     - cron: '0 15 * * *'  # Daily at 15:00 UTC (7 AM PST / 8 AM PDT)
 
